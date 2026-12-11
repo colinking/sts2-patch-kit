@@ -967,7 +967,9 @@ public static class MapNodeInfoTooltipPatch
     // Rest site: the full list of options available here, which depends on the player's relics,
     // quests and party. Built from the game's own RestSiteOption.Generate (Heal + Smith always,
     // Mend in multiplayer, and Dig/Lift/Cook/Kindle/Clone/Hatch — plus v0.113.0's Evolve (Byrdpip)
-    // and Restore (Wuppy) — added by their relics or cards via the ModifyRestSiteOptions hook), so any option the game would offer here appears, each with a
+    // and Restore (Wuppy) — added by their relics, cards, or enchantments via the
+    // ModifyRestSiteOptions hook; v0.115.0 moved Clone from Pael's Growth to the Clone enchantment,
+    // which this picks up unchanged), so any option the game would offer here appears, each with a
     // concise value. Generate is side-effect free — the option constructors and every hook listener
     // only build/filter the list. Options that exist but can't be taken right now (Smith with
     // nothing upgradable, Cook with fewer than two removable cards) are greyed, like the rest screen.

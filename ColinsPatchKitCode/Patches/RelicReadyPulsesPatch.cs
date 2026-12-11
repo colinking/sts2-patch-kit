@@ -172,7 +172,9 @@ public static class RestSiteReadyPulsesManager
     // Each tracked relic and the rest-site option whose presence means "still takeable". A null
     // option type is Miniature Tent: its benefit is the extra action itself, so it pulses while any
     // option is still selectable. The three heal-reward relics key off Heal, the option that
-    // triggers them.
+    // triggers them. Pael's Growth keys off Clone even though v0.115.0 moved that option's source
+    // from the relic to the Clone enchantment it applies (and disabled it once no Clone card is
+    // left): the option's presence and IsEnabled still say whether the relic's benefit is takeable.
     private static readonly Dictionary<Type, Type?> _tracked = new()
     {
         [typeof(Shovel)] = typeof(DigRestSiteOption),
@@ -188,7 +190,7 @@ public static class RestSiteReadyPulsesManager
     // Recomputes Status for every tracked relic the local player owns. Pass the rest site's current
     // options while at a campfire, or null when leaving (every tracked relic settles on Normal).
     // Scoped to the local player because the options list (and the relic icons we light up) are the
-    // local client's; a relic only ever adds its option to its own owner's list.
+    // local client's; a relic (or enchantment) only ever adds its option to its own owner's list.
     public static void RefreshAll(IReadOnlyList<RestSiteOption>? options)
     {
         try
