@@ -227,6 +227,12 @@ Hard-won API facts:
   Always `await E2EHelpers.RestoreProfile(...)`: it waits 3 s before switching back, because the game writes a
   fight's stats into the *current* profile's progress.save a moment after combat ends, and switching sooner records
   the throwaway fight on the real profile. Don't try to fix a save by editing files: Steam Cloud's copy wins.
+  The game boots on the last-used profile, so a test launch killed before `RestoreProfile` (a timeout, a manual
+  kill) would leave your next normal launch on the scratch profile. `EnsureProfile` guards this: on switching
+  away it records the real profile in `<user data>/colinspatchkit-e2e-return-profile.txt`, `RestoreProfile`
+  deletes it, and a later test launch that boots straight onto the scratch profile reads it and still switches
+  back at the end. After killing a test launch, run any harness (e.g. `--e2e-suite=2 --e2e-suite-only=choosecard`)
+  to put the game back on your profile.
   Launch the game binary directly from
   `.../Slay the Spire 2/SlayTheSpire2.app/Contents/MacOS`. **Prefer launching via macOS `open -g`**
   so the game doesn't steal foreground focus — the app activates itself at process launch (before
@@ -237,10 +243,24 @@ Hard-won API facts:
   immediately and detaches the process; monitor `godot.log` and `pkill -9 -f "Slay the Spire 2"` to
   stop it. The bare-binary form below still works but grabs focus, so reserve it for the rare case
   Steam isn't running. The per-flag examples below list just the flags:
+  - `"./Slay the Spire 2" --e2e-suite=<profile> [--e2e-suite-only=relicpulse,blitzmap,...]` — **the
+    default way to run the automated harnesses**: one boot, one profile switch, then every harness
+    below back to back (`E2ETests/E2ESuite.cs` calls each one's `RunInternal`, then
+    `NGame.ReturnToMainMenu()` between steps). Logs `e2e-suite: PASS|FAIL|SKIP <step> (<s>s)` per
+    step and a final `e2e-suite: SUMMARY n/m passed ...`, saves /tmp/e2e_suite_<step>_fail.png on a
+    failure and moves on, and aborts the rest if a step times out (it may still be driving the UI).
+    Steps that can't run on the loaded branch report SKIP (Blitz/Byrdpip/Wuppy/Fool steps need
+    v0.113.0+; retain slots need stable's Well Laid Plans selection). `--e2e-suite-only` takes step
+    names from the `Steps` list. Same scratch-profile warning as the per-harness flags below, and
+    it runs `unlock all` there. A new automated harness should expose `internal static Task
+    RunInternal(SceneTree)` and be added to `Steps`; its standalone flag stays for debugging one
+    harness in isolation.
   - `"./Slay the Spire 2" --retainslots=3:1 --retainslots-shot=/tmp/retain_slots.png --retainslots-quit`
     — static visual check at the main menu (~15s boot, then screenshots and exits); `3:1` = 3 slots
     with slot index 1 filled by a card.
-  - `"./Slay the Spire 2" --retainslots-e2e=<profile>` — full in-combat check: starts a throwaway
+  - `"./Slay the Spire 2" --retainslots-e2e=<profile>` — stable-only (v0.107.1; from v0.113.0 Well
+    Laid Plans retains the whole hand with no selection, and the harness fails fast saying so).
+    Full in-combat check: starts a throwaway
     run, jumps to a weak fight, grants Well Laid Plans x2, ends the turn, then picks/deselects/
     re-picks cards, saving /tmp/retain_e2e_*.png at each step, and switches back to the original
     profile before quitting. It **abandons any run in progress on the given profile** — only ever
@@ -355,6 +375,12 @@ Hard-won API facts:
   fullscreen/resolution preferences (settings live at `.../SlayTheSpire2/steam/<id>/settings.save`).
   Note this also shrinks `--pulsegif`/`--retainslots` captures to the 1280x800 window; re-derive
   GIF crop coords if you regenerate README assets, or pass `--test-screen` to a full-size display.
+- Music: on a test launch whose flag value is a profile id, `TestMusicMutePatch`
+  (`E2ETests/TestMusicMuteTool.cs`) mutes the music while that scratch profile is current. Music
+  volume (`SettingsSave.VolumeBgm`) is global to every profile, so it never writes that setting: it
+  forces the value passed to `NAudioManager.SetBgmVol` to 0 and re-applies the saved volume on every
+  profile switch, so switching back to a real profile brings the music back. Normal launches are
+  untouched even on the same profile number (another Workshop player's profile 2 is real).
 - Direct (non-Steam) launches need a `steam_appid.txt` containing `2868840` next to the game binary.
 - The game ignores SIGTERM; kill it with SIGKILL. On macOS the log is at
   `~/Library/Application Support/SlayTheSpire2/logs/godot.log` (rotated per launch — the current

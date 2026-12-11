@@ -79,10 +79,13 @@ public static class RandomBanE2EPatch
         }
     }
 
-    private static async Task RunInternal(SceneTree tree)
+    // `blitz` picks the screen; null reads --randomban-screen (the standalone flag's behavior). The
+    // e2e suite passes it explicitly to cover both screens in one boot.
+    internal static async Task RunInternal(SceneTree tree, bool? blitzScreen = null)
     {
         CancellationToken ct = CancellationToken.None;
-        bool blitz = CommandLineHelper.TryGetValue("randomban-screen", out string? which) && which == "blitz";
+        bool blitz = blitzScreen
+            ?? (CommandLineHelper.TryGetValue("randomban-screen", out string? which) && which == "blitz");
         Control mainMenu = await E2EHelpers.PrepareMainMenu(tree, Tag, ct);
 
         CmdResult unlock = new GameDevConsole(shouldAllowDebugCommands: true).ProcessCommand("unlock all");

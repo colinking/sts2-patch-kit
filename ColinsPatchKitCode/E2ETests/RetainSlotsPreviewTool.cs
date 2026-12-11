@@ -260,9 +260,22 @@ public static class RetainSlotsE2EPatch
         }
     }
 
-    private static async Task RunInternal(SceneTree tree)
+    // Whether this branch's Well Laid Plans asks which cards to retain (stable v0.107.1: its power
+    // declares BeforeFlushLate and opens a hand selection). From v0.113.0 it retains the whole hand
+    // through ShouldFlush with no selection, so the retain slots never appear and this harness
+    // can't run there.
+    internal static bool WellLaidPlansSelects =>
+        AccessTools.DeclaredMethod(typeof(WellLaidPlansPower), "BeforeFlushLate") != null;
+
+    internal static async Task RunInternal(SceneTree tree)
     {
         CancellationToken ct = CancellationToken.None;
+        if (!WellLaidPlansSelects)
+        {
+            throw new InvalidOperationException(
+                "FAILED: this branch's Well Laid Plans retains the whole hand with no selection (v0.113.0+); "
+                + "retain slots only exist on the stable v0.107.1 branch");
+        }
         await E2EHelpers.StartThrowawayRun(tree, "retainslots-e2e", ct);
 
         GameDevConsole console = new(shouldAllowDebugCommands: true);

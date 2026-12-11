@@ -89,7 +89,7 @@ public static class GameOverAbandonE2EPatch
         }
     }
 
-    private static async Task RunInternal(SceneTree tree)
+    internal static async Task RunInternal(SceneTree tree)
     {
         CancellationToken ct = CancellationToken.None;
         await E2EHelpers.StartThrowawayRun(tree, "gameover-abandon-e2e", ct);

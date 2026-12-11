@@ -82,7 +82,7 @@ public static class ChooseCardUpgradeE2EPatch
         }
     }
 
-    private static async Task RunInternal(SceneTree tree)
+    internal static async Task RunInternal(SceneTree tree)
     {
         CancellationToken ct = CancellationToken.None;
         RunState runState = await E2EHelpers.StartThrowawayRun(tree, "choosecard-e2e", ct);

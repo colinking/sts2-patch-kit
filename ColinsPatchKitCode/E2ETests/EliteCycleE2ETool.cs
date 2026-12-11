@@ -91,7 +91,7 @@ public static class EliteCycleE2EPatch
         }
     }
 
-    private static async Task RunInternal(SceneTree tree)
+    internal static async Task RunInternal(SceneTree tree)
     {
         CancellationToken ct = CancellationToken.None;
         string seed = CommandLineHelper.TryGetValue("elitecycle-seed", out string? s) && !string.IsNullOrEmpty(s)
@@ -248,17 +248,35 @@ public static class EliteCycleE2EPatch
             AccessTools.Field(typeof(NMapScreen), "_mapPointDictionary").GetValue(screen)!;
         NMapPoint node = points[target.coord];
         Key modifier = OS.GetName() == "macOS" ? Key.Meta : Key.Ctrl;
-        Input.ParseInputEvent(new InputEventKey { Keycode = modifier, PhysicalKeycode = modifier, Pressed = true });
-        await Task.Delay(200);
-        AccessTools.Method(typeof(NMapPoint), "OnFocus").Invoke(node, null);
-        await Task.Delay(600);
-        NHoverTipSet? set = ActiveTip(node);
-        string text = set == null ? "" : TipText(set);
-        MainFile.Logger.Info($"{Tag}: rendered {label} tooltip at {target.coord}: {text.Replace("\n", " | ")}");
-        await E2EHelpers.Shot(tree, shot, Tag);
-        AccessTools.Method(typeof(NMapPoint), "OnUnfocus").Invoke(node, null);
-        Input.ParseInputEvent(new InputEventKey { Keycode = modifier, PhysicalKeycode = modifier, Pressed = false });
-        await Task.Delay(200);
+        // The synthetic press goes through the real input path (the patch reads Input.IsKeyPressed),
+        // but Godot releases every pressed key when the window loses OS focus, and test windows run
+        // unfocused — a focus change mid-hover (a click on the window, macOS activating it) drops the
+        // modifier and the tooltip renders collapsed. Retry when that happens, so only a tooltip that
+        // stays collapsed with the modifier verifiably held fails the check below.
+        string text = "";
+        for (int attempt = 1; attempt <= 3; attempt++)
+        {
+            Input.ParseInputEvent(new InputEventKey { Keycode = modifier, PhysicalKeycode = modifier, Pressed = true });
+            await Task.Delay(200);
+            AccessTools.Method(typeof(NMapPoint), "OnFocus").Invoke(node, null);
+            await Task.Delay(600);
+            NHoverTipSet? set = ActiveTip(node);
+            text = set == null ? "" : TipText(set);
+            bool stillHeld = Input.IsKeyPressed(modifier);
+            MainFile.Logger.Info($"{Tag}: rendered {label} tooltip at {target.coord} (attempt {attempt}, modifier held: {stillHeld}): {text.Replace("\n", " | ")}");
+            if (stillHeld || attempt == 3)
+            {
+                await E2EHelpers.Shot(tree, shot, Tag);
+            }
+            AccessTools.Method(typeof(NMapPoint), "OnUnfocus").Invoke(node, null);
+            Input.ParseInputEvent(new InputEventKey { Keycode = modifier, PhysicalKeycode = modifier, Pressed = false });
+            await Task.Delay(200);
+            if (stillHeld)
+            {
+                break;
+            }
+            MainFile.Logger.Info($"{Tag}: the modifier was released mid-hover (window focus changed); retrying");
+        }
 
         List<string> lines = text.Split('\n').Select(l => l.Trim()).ToList();
         int header = lines.FindIndex(l => l.Contains("elites", StringComparison.OrdinalIgnoreCase));

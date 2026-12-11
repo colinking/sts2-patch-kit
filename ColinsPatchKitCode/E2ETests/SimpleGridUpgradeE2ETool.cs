@@ -84,7 +84,7 @@ public static class SimpleGridUpgradeE2EPatch
         }
     }
 
-    private static async Task RunInternal(SceneTree tree)
+    internal static async Task RunInternal(SceneTree tree)
     {
         CancellationToken ct = CancellationToken.None;
         RunState runState = await E2EHelpers.StartThrowawayRun(tree, "simplegrid-e2e", ct);
@@ -154,12 +154,16 @@ public static class SimpleGridUpgradeE2EPatch
         await E2EHelpers.Shot(tree, "/tmp/simple_grid_picked.png", "simplegrid-e2e");
     }
 
+    // Walk untyped and filter in C#: FindChildren's `type` argument matches engine classes and
+    // registered global script classes, not plain C# class names, so passing
+    // nameof(NSimpleCardSelectScreen) found nothing on v0.115.0 (MegaDot 4.5.1-m.14) even with the
+    // screen open.
     private static NSimpleCardSelectScreen? FindScreen(SceneTree tree) =>
-        tree.Root.FindChildren("*", nameof(NSimpleCardSelectScreen), recursive: true, owned: false)
+        tree.Root.FindChildren("*", "", recursive: true, owned: false)
             .OfType<NSimpleCardSelectScreen>().FirstOrDefault();
 
     private static NGridCardHolder[] FindHolders(NSimpleCardSelectScreen screen) =>
-        screen.FindChildren("*", nameof(NGridCardHolder), recursive: true, owned: false)
+        screen.FindChildren("*", "", recursive: true, owned: false)
             .OfType<NGridCardHolder>().ToArray();
 
     // Mirrors a user click: the IsTicked setter only updates the art, the Toggled signal drives

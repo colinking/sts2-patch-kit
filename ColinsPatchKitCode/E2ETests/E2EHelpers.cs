@@ -27,6 +27,15 @@ internal static class E2EHelpers
     {
         if (SaveManager.Instance.CurrentProfileId == targetProfile)
         {
+            // Booted straight onto the scratch profile: the game saves the last-used profile, so a
+            // previous test launch that was killed before RestoreProfile left it here. Recover the
+            // real profile it recorded, so this run still switches back at the end.
+            if (originalProfileId < 0 && ReadReturnProfile() is { } pending && pending != targetProfile)
+            {
+                originalProfileId = pending;
+                MainFile.Logger.Info($"{tag}: booted on scratch profile {targetProfile} (an earlier test launch "
+                    + $"didn't switch back); will return to profile {pending}");
+            }
             return true;
         }
         if (originalProfileId >= 0)
@@ -35,6 +44,7 @@ internal static class E2EHelpers
         }
         originalProfileId = SaveManager.Instance.CurrentProfileId;
         int from = originalProfileId;
+        WriteReturnProfile(from);
         tree.CreateTimer(1.0).Timeout += () =>
         {
             MainFile.Logger.Info($"{tag}: switching profile {from} -> {targetProfile}");
@@ -61,6 +71,52 @@ internal static class E2EHelpers
         SaveManager.Instance.SwitchProfileId(originalProfileId);
         SaveManager.Instance.InitPrefsData();
         SaveManager.Instance.InitProgressData();
+        ClearReturnProfile();
+    }
+
+    // The real profile a test launch switched away from, kept on disk until RestoreProfile switches
+    // back, so a launch killed in between (a timeout, a manual kill) doesn't strand the game on the
+    // scratch profile: the next test launch reads it in EnsureProfile. Plain file in the game's user
+    // data dir (not a save, so Steam Cloud never syncs it).
+    private static string ReturnProfilePath =>
+        System.IO.Path.Combine(OS.GetUserDataDir(), "colinspatchkit-e2e-return-profile.txt");
+
+    private static int? ReadReturnProfile()
+    {
+        try
+        {
+            return System.IO.File.Exists(ReturnProfilePath)
+                && int.TryParse(System.IO.File.ReadAllText(ReturnProfilePath).Trim(), out int id) ? id : null;
+        }
+        catch (Exception e)
+        {
+            MainFile.Logger.Error($"e2e: could not read {ReturnProfilePath}: {e.Message}");
+            return null;
+        }
+    }
+
+    private static void WriteReturnProfile(int profileId)
+    {
+        try
+        {
+            System.IO.File.WriteAllText(ReturnProfilePath, profileId.ToString());
+        }
+        catch (Exception e)
+        {
+            MainFile.Logger.Error($"e2e: could not write {ReturnProfilePath}: {e.Message}");
+        }
+    }
+
+    private static void ClearReturnProfile()
+    {
+        try
+        {
+            System.IO.File.Delete(ReturnProfilePath);
+        }
+        catch (Exception e)
+        {
+            MainFile.Logger.Error($"e2e: could not delete {ReturnProfilePath}: {e.Message}");
+        }
     }
 
     // Waits for the main menu with FTUEs off, abandoning any leftover test run on the current

@@ -86,7 +86,7 @@ public static class RelicPulseE2EPatch
         }
     }
 
-    private static async Task RunInternal(SceneTree tree)
+    internal static async Task RunInternal(SceneTree tree)
     {
         CancellationToken ct = CancellationToken.None;
         RunState runState = await E2EHelpers.StartThrowawayRun(tree, "relicpulse-e2e", ct);

@@ -43,11 +43,13 @@ public static class TestWindowPatch
         ("gameover-skip-sandbox", true),
         ("restsitehold-sandbox", true),
         ("multilineconsole-sandbox", true),
+        ("e2e-suite", false),
         ("relicpulse-e2e", false),
         ("powerpulse-e2e", false),
         ("blitzmap-e2e", false),
         ("randomban-e2e", false),
         ("restoptions-e2e", false),
+        ("elitecycle-e2e", false),
         ("choosecard-e2e", false),
         ("simplegrid-e2e", false),
         ("gameover-abandon-e2e", false),
@@ -63,16 +65,22 @@ public static class TestWindowPatch
     private static Vector2I _savedWindowSize;
     private static Vector2I _savedWindowPosition;
 
-    private static bool TryGetMode(out bool grabFocus)
+    private static bool TryGetMode(out bool grabFocus) => TryGetActiveFlag(out _, out grabFocus);
+
+    // The first test launch flag present and its value (for the run-starting harnesses and
+    // sandboxes, the scratch profile id); false on a normal launch.
+    internal static bool TryGetActiveFlag(out string? value, out bool grabFocus)
     {
         foreach ((string flag, bool focus) in _testFlags)
         {
-            if (CommandLineHelper.TryGetValue(flag, out string? _))
+            if (CommandLineHelper.TryGetValue(flag, out string? v))
             {
+                value = v;
                 grabFocus = focus;
                 return true;
             }
         }
+        value = null;
         grabFocus = false;
         return false;
     }

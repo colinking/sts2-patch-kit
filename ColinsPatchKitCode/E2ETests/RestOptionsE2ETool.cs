@@ -79,7 +79,7 @@ public static class RestOptionsE2EPatch
         }
     }
 
-    private static async Task RunInternal(SceneTree tree)
+    internal static async Task RunInternal(SceneTree tree)
     {
         CancellationToken ct = CancellationToken.None;
         Type byrdpipType = AccessTools.TypeByName("MegaCrit.Sts2.Core.Models.Relics.Byrdpip")!;

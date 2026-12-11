@@ -88,7 +88,7 @@ public static class PowerPulseE2EPatch
         }
     }
 
-    private static async Task RunInternal(SceneTree tree)
+    internal static async Task RunInternal(SceneTree tree)
     {
         CancellationToken ct = CancellationToken.None;
         await E2EHelpers.StartThrowawayRun(tree, "powerpulse-e2e", ct);
