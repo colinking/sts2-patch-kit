@@ -375,12 +375,14 @@ Hard-won API facts:
   fullscreen/resolution preferences (settings live at `.../SlayTheSpire2/steam/<id>/settings.save`).
   Note this also shrinks `--pulsegif`/`--retainslots` captures to the 1280x800 window; re-derive
   GIF crop coords if you regenerate README assets, or pass `--test-screen` to a full-size display.
-- Music: on a test launch whose flag value is a profile id, `TestMusicMutePatch`
-  (`E2ETests/TestMusicMuteTool.cs`) mutes the music while that scratch profile is current. Music
-  volume (`SettingsSave.VolumeBgm`) is global to every profile, so it never writes that setting: it
-  forces the value passed to `NAudioManager.SetBgmVol` to 0 and re-applies the saved volume on every
-  profile switch, so switching back to a real profile brings the music back. Normal launches are
-  untouched even on the same profile number (another Workshop player's profile 2 is real).
+- Audio: on a test launch whose flag value is a profile id, `TestAudioMutePatch`
+  (`E2ETests/TestAudioMuteTool.cs`) mutes all audio (music, sound effects, and ambience) while that
+  scratch profile is current. Volumes (`SettingsSave.VolumeMaster` etc.) are global to every profile,
+  so it never writes them: it forces the values passed to `NAudioManager.SetMasterVol` (the main
+  audio engine) and `NDebugAudioManager.SetMasterAudioVolume` (Godot's bus, which plays some effects
+  such as attack hits) to 0 and re-applies the saved volume on every profile switch, so switching
+  back to a real profile brings the sound back. Normal launches are untouched even on the same
+  profile number (another Workshop player's profile 2 is real).
 - Direct (non-Steam) launches need a `steam_appid.txt` containing `2868840` next to the game binary.
 - The game ignores SIGTERM; kill it with SIGKILL. On macOS the log is at
   `~/Library/Application Support/SlayTheSpire2/logs/godot.log` (rotated per launch — the current
