@@ -254,21 +254,11 @@ Hard-won API facts:
     step and a final `e2e-suite: SUMMARY n/m passed ...`, saves /tmp/e2e_suite_<step>_fail.png on a
     failure and moves on, and aborts the rest if a step times out (it may still be driving the UI).
     Steps that can't run on the loaded branch report SKIP (Blitz/Byrdpip/Wuppy/Fool steps need
-    v0.113.0+; retain slots need stable's Well Laid Plans selection). `--e2e-suite-only` takes step
+    v0.113.0+). `--e2e-suite-only` takes step
     names from the `Steps` list. Same scratch-profile warning as the per-harness flags below, and
     it runs `unlock all` there. A new automated harness should expose `internal static Task
     RunInternal(SceneTree)` and be added to `Steps`; its standalone flag stays for debugging one
     harness in isolation.
-  - `"./Slay the Spire 2" --retainslots=3:1 --retainslots-shot=/tmp/retain_slots.png --retainslots-quit`
-    — static visual check at the main menu (~15s boot, then screenshots and exits); `3:1` = 3 slots
-    with slot index 1 filled by a card.
-  - `"./Slay the Spire 2" --retainslots-e2e=<profile>` — stable-only (v0.107.1; from v0.113.0 Well
-    Laid Plans retains the whole hand with no selection, and the harness fails fast saying so).
-    Full in-combat check: starts a throwaway
-    run, jumps to a weak fight, grants Well Laid Plans x2, ends the turn, then picks/deselects/
-    re-picks cards, saving /tmp/retain_e2e_*.png at each step, and switches back to the original
-    profile before quitting. It **abandons any run in progress on the given profile** — only ever
-    pass a scratch profile whose saves are disposable, never one with a real run.
   - `"./Slay the Spire 2" --relicpulse-e2e=<profile>` — verifies the relic ready-pulse patch in a
     real combat: grants Permafrost/Music Box (tracked) plus Pael's Tears (untracked negative
     control), jumps to a weak fight, and logs a `relicpulse-e2e: PASS <assertion>` line per
@@ -386,7 +376,7 @@ Hard-won API facts:
   it touches (Fullscreen/TargetDisplay/WindowSize/WindowPosition) — that store is global and
   `NGame.Quit()` persists it, so without the restore a test run would overwrite the user's real
   fullscreen/resolution preferences (settings live at `.../SlayTheSpire2/steam/<id>/settings.save`).
-  Note this also shrinks `--pulsegif`/`--retainslots` captures to the 1280x800 window; re-derive
+  Note this also shrinks `--pulsegif` captures to the 1280x800 window; re-derive
   GIF crop coords if you regenerate README assets, or pass `--test-screen` to a full-size display.
 - Audio: on a test launch whose flag value is a profile id, `TestAudioMutePatch`
   (`E2ETests/TestAudioMuteTool.cs`) mutes all audio (music, sound effects, and ambience) while that

@@ -54,9 +54,6 @@ public static class TestWindowPatch
         ("simplegrid-e2e", false),
         ("gameover-abandon-e2e", false),
         ("potionrolls-e2e", false),
-        ("retainslots-e2e", false),
-        ("retainslots-sizecheck", false),
-        ("retainslots", false),
         ("pulsegif", false),
     ];
 

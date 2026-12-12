@@ -29,8 +29,8 @@ namespace ColinsPatchKit.ColinsPatchKitCode.E2ETests;
 // and would collide with the next harness.
 //
 // Branch-specific steps report SKIP where they can't run: the Blitz, Byrdpip/Wuppy, and Fool steps
-// need the v0.113.0+ beta, and retain slots need stable v0.107.1's Well Laid Plans selection. The argument is a scratch profile id: like every run-starting harness, the suite
-// abandons any run in progress on it — never pass a profile holding a real run.
+// need the v0.113.0+ beta. The argument is a scratch profile id: like every run-starting harness,
+// the suite abandons any run in progress on it — never pass a profile holding a real run.
 [HarmonyPatch(typeof(NMainMenu), "_Ready")]
 public static class E2ESuitePatch
 {
@@ -42,10 +42,6 @@ public static class E2ESuitePatch
     private static string? NeedsBeta() =>
         GameVersionHelper.CompareTo(0, 113, 0) >= 0 ? null : "needs the v0.113.0+ branch";
 
-    private static string? NeedsRetainSelection() =>
-        RetainSlotsE2EPatch.WellLaidPlansSelects ? null
-            : "Well Laid Plans has no retain selection on this branch (stable v0.107.1 only)";
-
     // Ordered so the harnesses that run `unlock all` (random ban, elite cycle) come after the ones
     // that don't care, keeping the earlier steps on whatever unlock state the profile already has.
     private static readonly Step[] Steps =
@@ -54,7 +50,6 @@ public static class E2ESuitePatch
         new("powerpulse", PowerPulseE2EPatch.RunInternal),
         new("choosecard", ChooseCardUpgradeE2EPatch.RunInternal),
         new("simplegrid", SimpleGridUpgradeE2EPatch.RunInternal),
-        new("retainslots", RetainSlotsE2EPatch.RunInternal, NeedsRetainSelection),
         new("gameover-abandon", GameOverAbandonE2EPatch.RunInternal),
         new("potionrolls", PotionRollsE2EPatch.RunInternal),
         new("restoptions", RestOptionsE2EPatch.RunInternal, NeedsBeta),

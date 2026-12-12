@@ -20,7 +20,6 @@ individually (Main Menu > Mod Configuration > ColinsPatchKit).
   - [Upcoming floor tooltips](#upcoming-floor-tooltips)
   - [Potion chances](#potion-chances)
 - [Combat](#combat)
-  - [Well Laid Plans retain slots](#well-laid-plans-retain-slots)
   - [Curses \& statuses first when exhausting/transforming](#curses--statuses-first-when-exhaustingtransforming)
   - [More active relic pulses](#more-active-relic-pulses)
   - [Active buff/debuff pulses](#active-buffdebuff-pulses)
@@ -74,14 +73,6 @@ A previous fight's chance is the one recorded when its reward rolled, saved loca
 ![Potion chances](/docs/images/potion-chance.png)
 
 ### Combat
-
-#### Well Laid Plans retain slots
-
-If enabled, choosing cards to Retain with Well Laid Plans shows one dotted card outline ("slot") per card you can retain.
-
-*This only applies on the main branch, as Well Laid Plans was reworked on the beta branch.*
-
-![Retain slots](/docs/images/retain-slots.png)
 
 #### Curses & statuses first when exhausting/transforming
 
