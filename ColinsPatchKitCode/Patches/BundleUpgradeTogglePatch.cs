@@ -88,7 +88,7 @@ public static class BundleUpgradeToggleManager
             if (state.UpgradedCard == null)
             {
                 state.UpgradedCard = (CardModel)state.BaseCard.MutableClone();
-                state.UpgradedCard.UpgradeInternal();
+                BranchCompat.UpgradeInternal(state.UpgradedCard);
             }
             card.Model = state.UpgradedCard;
             card.ShowUpgradePreview();

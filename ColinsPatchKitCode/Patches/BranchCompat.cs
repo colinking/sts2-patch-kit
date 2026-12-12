@@ -28,6 +28,16 @@ public static class BranchCompat
         InvokeWithDefaults(SetLocalCharacterMethod, lobby, character);
     }
 
+    // v0.115.0 added `bool silent = false`; v0.111.1 takes no arguments.
+    private static readonly MethodInfo UpgradeInternalMethod =
+        AccessTools.Method(typeof(CardModel), nameof(CardModel.UpgradeInternal))
+        ?? throw new MissingMethodException(nameof(CardModel), nameof(CardModel.UpgradeInternal));
+
+    public static void UpgradeInternal(CardModel card)
+    {
+        InvokeWithDefaults(UpgradeInternalMethod, card);
+    }
+
     // v0.113.0 added a trailing `GameMode gameMode` (Blitz hides gold in the tip).
     private static readonly MethodInfo HistoryTipCreateMethod =
         AccessTools.Method(typeof(NMapPointHistoryHoverTip), nameof(NMapPointHistoryHoverTip.Create))
