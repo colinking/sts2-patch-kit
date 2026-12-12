@@ -22,13 +22,9 @@ namespace ColinsPatchKit.ColinsPatchKitCode.Patches;
 //
 //   - First-X-each-turn powers (Echo Form, Iteration, Nostalgia, Phantom Blades, Lethality,
 //     Unmovable, Smoggy): pulse while the effect is still armed this turn.
-//   - Threshold counters (Juggling, Orbit, Automation, Panache, Withering Presence): pulse when
-//     one event away from triggering (Nunchaku-style convention).
-//   - Powers whose mechanic differs across game builds (v0.107 vs v0.108+) are registered in
-//     the static ctor, feature-detecting the running game rather than parsing the version
-//     string: Pale Blue Dot and Outbreak pulse on v0.107 only (v0.108 gives Pale Blue Dot its
-//     own countdown display and removes Outbreak's threshold; v0.110 deletes OutbreakPower
-//     entirely), and Cacophony (v0.108+) pulses one draw from its trigger.
+//   - Threshold counters (Juggling, Orbit, Automation, Panache, Withering Presence, Cacophony):
+//     pulse when one event away from triggering (Nunchaku-style convention). Pale Blue Dot shows
+//     its own countdown, so it doesn't pulse.
 //   - Countdowns to a one-shot event (The Bomb, Asleep, Slumber, Hatch, Battleworn Dummy
 //     time limit): pulse at 1 stack, i.e. "fires after this turn" (Escape Artist convention).
 //   - End-of-turn damage debuffs (Constrict, Disintegration): pulse the whole time as a
@@ -92,6 +88,8 @@ public static class PowerReadyPulsesManager
         [typeof(PanachePower)] = p => p.DisplayAmount == 1,
         // Enemy power: every 6 of the player's card plays adds a Wither to their hand.
         [typeof(WitheringPresencePower)] = p => p.DisplayAmount == 1,
+        // Every 33rd card drawn zaps a random enemy; DisplayAmount is draws left.
+        [typeof(CacophonyPower)] = p => p.DisplayAmount == 1,
 
         // --- Countdowns to a one-shot event (pulse at 1 = fires after this turn) ---
         [typeof(TheBombPower)] = p => p.Amount == 1,
@@ -108,49 +106,6 @@ public static class PowerReadyPulsesManager
         [typeof(DisintegrationPower)] = _ => true,
     };
 
-    // Branch-dependent entries: one shipped dll runs on both the stable (v0.107) and beta
-    // (v0.108) game branches, whose mechanics for these powers differ. Which branch is running
-    // is feature-detected from the power types themselves (never from the version string), and
-    // v0.108-only types are resolved by name so the stable game never loads a missing token.
-    static PowerReadyPulsesManager()
-    {
-        // Pale Blue Dot. Stable: no counter is shown on the icon; 5+ cards played this turn make
-        // the next hand draw bigger — pulse once the bonus is locked in, since nothing else
-        // communicates it. Beta: reworked to "5th Attack this turn -> bonus draw next turn" WITH
-        // its own countdown DisplayAmount on the icon — the counter already says how close it
-        // is, so no pulse there (a pulse one Attack out read as noise in playtesting).
-        if (!DeclaresDisplayAmount(typeof(PaleBlueDotPower)))
-        {
-            _armed[typeof(PaleBlueDotPower)] = PaleBlueDotArmedV107;
-        }
-
-        // Outbreak. v0.107: every 3rd poison application hits all enemies, with a DisplayAmount
-        // counter — pulse one poison away. v0.108: the threshold (and the override) is gone, it
-        // fires on every application; nothing to arm. v0.110: the power type was deleted outright
-        // (Outbreak became a plain card that applies poison directly), so even a typeof token
-        // fails to load — resolve by name, like Cacophony below.
-        if (AccessTools.TypeByName("MegaCrit.Sts2.Core.Models.Powers.OutbreakPower") is { } outbreak
-            && DeclaresDisplayAmount(outbreak))
-        {
-            _armed[outbreak] = p => p.DisplayAmount == 2;
-        }
-
-        // Cacophony (beta-only type): every 33rd card drawn zaps a random enemy; DisplayAmount
-        // is draws left — pulse one draw away.
-        if (AccessTools.TypeByName("MegaCrit.Sts2.Core.Models.Powers.CacophonyPower") is { } cacophony)
-        {
-            _armed[cacophony] = p => p.DisplayAmount == 1;
-        }
-    }
-
-    // Whether the type itself overrides DisplayAmount — the marker that distinguishes the two
-    // game branches' implementations of the powers above.
-    private static bool DeclaresDisplayAmount(Type powerType)
-    {
-        return powerType.GetProperty(nameof(PowerModel.DisplayAmount),
-            BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly) != null;
-    }
-
     // Last pulse state pushed per power, so refreshes only fire events on changes.
     private static readonly ConditionalWeakTable<PowerModel, StrongBox<bool>> _lastState = new();
 
@@ -163,27 +118,6 @@ public static class PowerReadyPulsesManager
     {
         return CombatManager.Instance.History.CardPlaysStarted
             .Count(e => e.HappenedThisTurn(p.CombatState) && filter(e));
-    }
-
-    // Stable-branch (v0.107) Pale Blue Dot: played 5+ cards this turn -> next hand draw is
-    // bigger (warn: it's locked in). Mirrors the power's own ModifyHandDraw history check.
-    private static bool PaleBlueDotArmedV107(PowerModel p)
-    {
-        Player? player = p.Owner.Player;
-        if (player == null)
-        {
-            return false;
-        }
-        IEnumerable<CardPlayFinishedEntry> plays = CombatManager.Instance.History.CardPlaysFinished
-            .Where(e => e.CardPlay.Card.Owner == player);
-        // During the player's turn the relevant count is this turn's plays (they become
-        // "last player turn" by the time the next hand draw checks); afterwards mirror the
-        // power's own HappenedLastPlayerTurn check.
-        if (p.CombatState.CurrentSide == CombatSide.Player)
-        {
-            return plays.Count(e => e.HappenedThisTurn(p.CombatState)) >= PaleBlueDotPower.cardPlayThresholdValue;
-        }
-        return plays.Count(e => e.HappenedLastPlayerTurn(player)) >= PaleBlueDotPower.cardPlayThresholdValue;
     }
 
     // History.Changed is the backbone refresh signal; it can only be subscribed once a

@@ -132,13 +132,13 @@ directly. Steps:
 
 ## Dual game-branch support
 
-When Steam carries two live game branches (e.g. stable v0.107.1 and beta v0.113.0), the one
+When Steam carries two live game branches (e.g. stable v0.111.1 and beta v0.115.0), the one
 shipped dll must run on both. Rules: never compile-time-reference a symbol that exists in only
 one branch — resolve those with `AccessTools` (`TypeByName` for branch-only types, `Property`/
 `Method` with fallback names for renames) — and when a *mechanic or API shape* differs across
-branches, pick the behavior by feature-detecting the loaded assembly (e.g. "does this power
-declare its own `DisplayAmount` override", see `PowerReadyPulsesManager`'s static ctor, or "does
-this method take the new parameter", see `BranchCompat`), not by parsing the game version.
+branches, pick the behavior by feature-detecting the loaded assembly (e.g. "does this type
+exist", see `ModDataStore`'s ModStorage lookup, or "does this method take the new parameter", see
+`BranchCompat`), not by parsing the game version.
 Exception: a *balance-only number* that exists solely as a private const the game inlines (no
 public surface to read) is keyed off the game's semver instead — use
 `GameVersionHelper.CompareTo(major, minor, patch)` (wraps `ReleaseInfoManager.Instance.SemVer`,

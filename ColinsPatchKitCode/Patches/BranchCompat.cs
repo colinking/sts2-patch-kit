@@ -12,7 +12,7 @@ using MegaCrit.Sts2.Core.Runs.History;
 namespace ColinsPatchKit.ColinsPatchKitCode.Patches;
 
 // Reflection shims for game APIs whose *binary* shape differs between the two live branches
-// (stable, beta v0.113.0). Each of these compiles fine against either build but binds the
+// (stable v0.111.1, beta v0.115.0). Each of these compiles fine against either build but binds the
 // dll to only one shape (an added optional parameter, a setter turned init-only), failing at
 // runtime with MissingMethodException on the other branch. See CLAUDE.md "Dual game-branch
 // support"; `tools/BinaryCompat` lists such references for a built dll.
