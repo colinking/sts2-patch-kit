@@ -1,6 +1,6 @@
 # Colin's Patch Kit
 
-A mod for Slay the Spire 2 with **15 quality-of-life improvements**. These patches are intended to feel like missing vanilla features.
+A mod for Slay the Spire 2 with **14 quality-of-life improvements**. These patches are intended to feel like missing vanilla features.
 
 All patches do not impact gameplay, nor competitive integrity. This mod supports the latest stable version (`v0.111.1`) and the latest beta version (`v0.115.0`), and is safe for use in multiplayer.
 
