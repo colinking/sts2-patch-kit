@@ -102,7 +102,10 @@ public static class EliteCycleE2EPatch
 
         RunState runState = await StartSeededRun(seed, ct);
         ActModel act3 = runState.Acts[2];
-        List<string> sequence = act3.GetRoomsDebug().eliteEncounters.Select(e => e.Id.Entry).ToList();
+        // ActModel.GetRoomsDebug is v0.113.0+ (never compile-time reference a one-branch symbol); the
+        // field it returns exists on both branches.
+        RoomSet rooms = (RoomSet)AccessTools.Field(typeof(ActModel), "_rooms").GetValue(act3)!;
+        List<string> sequence = rooms.eliteEncounters.Select(e => e.Id.Entry).ToList();
         MainFile.Logger.Info($"{Tag}: act 3 ({act3.Id.Entry}) generated elite sequence: {string.Join(", ", sequence)}");
 
         CmdResult act = Console().ProcessCommand("act 3");
@@ -314,8 +317,18 @@ public static class EliteCycleE2EPatch
             .Select(id => ModelDb.Acts.First(a => a.Id.Entry == id)).ToList();
         Player player = Player.CreateForNewRun(character, new UnlockState(SaveManager.Instance.Progress), 1uL);
         MainFile.Logger.Info($"{Tag}: starting custom run seed={seed} character={character.Id.Entry} ascension=2");
-        _ = TaskHelper.RunSafely(NGame.Instance!.StartNewSingleplayerRun(player, shouldSave: true, acts,
-            Array.Empty<ModifierModel>(), seed, GameMode.Standard, isCustomGame: true, ascensionLevel: 2));
+        // The overload taking isCustomGame is v0.113.0+ (this harness needs the Fool, so it only runs
+        // there), so it's resolved by reflection to keep the mod compiling against either branch.
+        MethodInfo start = AccessTools.Method(typeof(NGame), nameof(NGame.StartNewSingleplayerRun), new[]
+            {
+                typeof(Player), typeof(bool), typeof(IReadOnlyList<ActModel>), typeof(IReadOnlyList<ModifierModel>),
+                typeof(string), typeof(GameMode), typeof(bool), typeof(int), typeof(DateTimeOffset?),
+            })
+            ?? throw new InvalidOperationException("FAILED: no StartNewSingleplayerRun(..., isCustomGame, ...) on this branch (v0.113.0+)");
+        _ = TaskHelper.RunSafely((Task)start.Invoke(NGame.Instance!, new object?[]
+            {
+                player, true, acts, Array.Empty<ModifierModel>(), seed, GameMode.Standard, true, 2, null,
+            })!);
         await WaitHelper.Until(() => RunManager.Instance.DebugOnlyGetState() != null, ct, TimeSpan.FromSeconds(60), "run did not start");
         RunState runState = RunManager.Instance.DebugOnlyGetState()!;
         await WaitHelper.Until(() => runState.CurrentRoom != null && runState.CurrentRoom.RoomType != RoomType.Unassigned,
