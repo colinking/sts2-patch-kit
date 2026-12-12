@@ -56,6 +56,7 @@ public static class E2ESuitePatch
         new("simplegrid", SimpleGridUpgradeE2EPatch.RunInternal),
         new("retainslots", RetainSlotsE2EPatch.RunInternal, NeedsRetainSelection),
         new("gameover-abandon", GameOverAbandonE2EPatch.RunInternal),
+        new("potionrolls", PotionRollsE2EPatch.RunInternal),
         new("restoptions", RestOptionsE2EPatch.RunInternal, NeedsBeta),
         new("blitzmap", BlitzMapTooltipE2EPatch.RunInternal, NeedsBeta, TimeoutSeconds: 300),
         new("randomban-standard", tree => RandomBanE2EPatch.RunInternal(tree, blitzScreen: false)),

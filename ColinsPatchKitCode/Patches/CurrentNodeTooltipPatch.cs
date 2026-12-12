@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using HarmonyLib;
@@ -121,22 +122,24 @@ public static class CurrentNodeTooltipPatch
         }
         // The recorded potion-chance line is appended by CombatPotionChanceHistoryTooltipPatch's
         // _Ready postfix, which runs for every history tooltip — this current node and the traveled
-        // ones alike (it no-ops on the still-in-progress current combat, whose expected potion chance
-        // is shown by the inserted block above instead). `place` defers positioning so the tip is
-        // sized (including that line) before it's positioned.
+        // ones alike (it no-ops on the still-in-progress current combat, which hasn't rolled; its
+        // expected potion chance is shown by the inserted block above instead). `place` defers
+        // positioning so the tip is sized (including that line) before it's positioned.
         place(anchor, tip);
         return true;
     }
 }
 
-// Renders the potion outcome onto a previous combat node's run-history tooltip: the chance that
-// applied when its reward rolled (reconstructed by replaying the run's potion pity from history —
-// see MapNodeInfoTooltipPatch.HistoricalPotionInfo), tagged onto the rolled potion or shown as a
-// red "No potion" line — with the guaranteed potion tagged apart when an event added one at the
-// node (Punch Off's fight). Covers traveled nodes and the just-completed current node alike (both
-// use
-// NMapPointHistoryHoverTip); the still-in-combat current node shows its own expected-rewards
-// tooltip instead, so the live case never reaches here. ____playerId is the tip's player field.
+// Renders the recorded potion roll onto a combat node's run-history tooltip: the roll's reward
+// potion row gets its chance ("(40% chance)", or "guaranteed" when White Beast Statue forced it),
+// and a miss adds a red "No potion (40% chance)" row. A hit the game hasn't logged yet (still on the
+// reward screen) gets a named row under Rewards, or under Skipped past its node (Sozu blocked it;
+// see MapNodeInfoTooltipPatch.RenderRecordedPotion). The chance comes only from the roll recorded
+// when the fight ended (PotionRollRecorder); a fight without a record (fought before the mod
+// recorded rolls, on another machine, or by another player) shows no potion line at all. Covers
+// traveled nodes and the just-completed current node alike (both use NMapPointHistoryHoverTip);
+// the still-in-combat current node hasn't rolled, and shows its expected rewards instead.
+// ____playerId is the tip's player field.
 [HarmonyPatch(typeof(NMapPointHistoryHoverTip), "_Ready")]
 public static class CombatPotionChanceHistoryTooltipPatch
 {
@@ -149,14 +152,27 @@ public static class CombatPotionChanceHistoryTooltipPatch
                 return;
             }
             IRunState? runState = RunManager.Instance.DebugOnlyGetState();
-            if (runState == null)
+            // Records are the local player's own rolls.
+            if (runState == null || LocalContext.NetId != ____playerId)
             {
                 return;
             }
-            if (MapNodeInfoTooltipPatch.HistoricalPotionInfo(runState, ____entry, ____playerId) is { } info)
+            // The fight in progress hasn't rolled; a record at its position is from a save that
+            // was rolled back and must not show until the fight rolls again.
+            bool atCurrentNode = ReferenceEquals(____entry, runState.CurrentMapPointHistoryEntry);
+            if (atCurrentNode && MapNodeInfoTooltipPatch.IsCurrentRoomPotionPending(runState))
             {
-                MapNodeInfoTooltipPatch.RenderHistoricalPotion(__instance, info.chance, info.rollHit, info.hasGuaranteedPotion, info.forced);
+                return;
             }
+            if (PotionRollRecorder.Find(runState, ____entry) is not { } roll)
+            {
+                return;
+            }
+            PlayerMapPointHistoryEntry? stats = ____entry.PlayerStats.FirstOrDefault(s => s.PlayerId == ____playerId);
+            List<(string Id, bool Taken)> choices = stats?.PotionChoices
+                .Select(c => (c.choice.ToString(), c.wasPicked))
+                .ToList() ?? new List<(string Id, bool Taken)>();
+            MapNodeInfoTooltipPatch.RenderRecordedPotion(__instance, roll, choices, atCurrentNode);
         }
         catch (Exception e)
         {

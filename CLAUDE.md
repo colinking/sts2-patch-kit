@@ -112,6 +112,10 @@ directly. Steps:
   `[HarmonyPatch]` classes, each guarded by a `ColinsPatchKitConfig` toggle.
 - Scripted verification harnesses live in `ColinsPatchKitCode/E2ETests/` (launch-flag driven, no
   effect during normal play). Namespaces follow folders (`...ColinsPatchKitCode.Patches`, `.E2ETests`).
+- The mod's own data files (e.g. recorded potion rolls) go through `Patches/ModDataStore.cs`: the
+  game's `ModStorage` where the loaded branch has it (v0.115.0+), else a fallback writing the same
+  folder (`<account>/mod_data/colinspatchkit-<hash>/data/`) the same way. Local only, not synced by
+  Steam Cloud. Delete the fallback once every live branch has `ModStorage`.
 - Config toggles are static bool properties on `ColinsPatchKitConfig` (BaseLib `SimpleModConfig`).
   Each needs localization keys `COLINSPATCHKIT-<SCREAMING_SNAKE_PROPERTY>.{title,hover.title,hover.desc}`
   in `ColinsPatchKit/localization/eng/settings_ui.json` (packed into the .pck — publish after editing).
@@ -306,6 +310,15 @@ Hard-won API facts:
     run is the unbanned character at the chosen ascension (`randomban-e2e: PASS ...` lines),
     saving /tmp/random_ban_*.png. Same scratch-profile warning as above, plus it unlocks
     everything on that profile.
+  - `"./Slay the Spire 2" --potionrolls-e2e=<profile> [--moddata-fallback]` — verifies the
+    recorded potion rolls behind past fights' potion chances (`PotionRollRecorder`, stored per run
+    in the mod's data folder via `ModDataStore`). Checks the fallback writer targets ModStorage's
+    folder (v0.115.0+), then fights three combats with the pity set to decide each roll (a miss
+    after gaining a potion mid-fight, a hit after gaining one, a White Beast Statue forced drop),
+    checks the records file and each rendered history tooltip, quits to the menu and continues,
+    and checks it all again from disk (`potionrolls-e2e: PASS ...` lines). `--moddata-fallback`
+    forces the fallback writer stable uses. Deletes the records file it made. Same
+    scratch-profile warning as above.
   - `"./Slay the Spire 2" --restoptions-e2e=<profile>` — beta-only (v0.113.0+): verifies the
     upcoming-rest-site tooltip's Evolve (Byrdpip) and Restore (Wuppy) details. Grants both relics,
     readies Byrdpip (6 Swoops) and damages Wuppy, checks the tooltip body, jumps into a real rest

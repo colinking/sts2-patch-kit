@@ -1101,344 +1101,121 @@ public static class MapNodeInfoTooltipPatch
         }
     }
 
-    // The potion chance that was in effect at a past combat node, reconstructed for the history
-    // tooltip. The potion pity is a single per-player value that starts at 0.4 and moves ±0.1 each
-    // rolled combat (down on a potion, up otherwise; PotionRewardOdds), so replaying every recorded
-    // combat in order recovers the value before any node's roll. The pity isn't stored per node,
-    // but whether a combat's roll dropped a potion is — a PotionChoices entry on that node beyond
-    // any the event guaranteed regardless of the roll (Punch Off's fight adds one such potion) —
-    // which is exactly the ±0.1 signal. Combats that generate no reward set at all (the encounter's
-    // ShouldGiveRewards is false, e.g. Battleworn Dummy's practice fights) never roll and are not
-    // combat nodes here. White Beast Statue is modeled explicitly: it forces its owner's combat
-    // potion rewards, and from v0.109.0 a forced roll leaves the pity untouched (see
-    // ForcedPotionSkipsPity), so the replay skips those combats on that branch and reports the
-    // node as `forced` so the renderer can label the drop guaranteed instead of quoting a chance.
-    // Statue gains, losses, and even a wax (Toybox-granted) statue's scheduled melt are all read
-    // or reproduced from the history walk (see StatuePityModel). To guard against anything the
-    // model still doesn't capture (first-run tutorial rewards that skip the roll, a future relic
-    // that overrides the pity, ...), we replay the whole run and only trust the result if its end
-    // state reproduces the live pity value; otherwise we show nothing rather than a wrong number.
-    // Returns null when `target` isn't a recorded rolling combat node or the checksum fails.
-    public static (float chance, bool rollHit, bool hasGuaranteedPotion, bool forced)? HistoricalPotionInfo(IRunState runState, MapPointHistoryEntry target, ulong playerId)
+    // Renders a recorded potion roll into a combat node's history tooltip. A hit tags the reward's
+    // own potion row with the chance ("... (40% chance)"), or "guaranteed" when a relic forced the
+    // drop (White Beast Statue), leaving any other potion gained at the node (Alchemize, Entropic
+    // Brew, Punch Off's guaranteed potion) untagged. A miss adds a red "No potion (40% chance)" row.
+    // `choices` is the node's PotionChoices (id, taken) in order, which the tooltip lists as rows.
+    //
+    // A hit the game hasn't logged gets a row of its own, named from the record. The game logs a
+    // reward potion once it's taken or skipped, so at the fight's own node (`atCurrentNode`) an
+    // unlogged one is still on the reward screen and goes under Rewards. Past that node the only
+    // unlogged case is Sozu, which blocks the pickup but counts the reward as claimed: the potion
+    // was never obtained, so it goes under Skipped.
+    public static void RenderRecordedPotion(NMapPointHistoryHoverTip tip, PotionRoll roll, IReadOnlyList<(string Id, bool Taken)> choices, bool atCurrentNode)
     {
-        // Blitz potions are fixed per room (no pity roll), so there's no chance to report — the
-        // vanilla history rows already list the potion when the room gave one.
-        if (!ColinsPatchKitConfig.ShowPotionChances || BranchCompat.IsBlitz(runState))
+        string chancePct = Pct((float)roll.Chance);
+        if (roll.Outcome == PotionRollOutcome.Miss)
         {
-            return null;
-        }
-        Player? player = runState.Players.FirstOrDefault(p => p.NetId == playerId);
-        if (player == null)
-        {
-            return null;
-        }
-        // The current, still-pending combat hasn't rolled yet, so it must not advance the pity.
-        MapPointHistoryEntry? pending = IsCurrentRoomPotionPending(runState)
-            ? runState.GetHistoryEntryFor(runState.MapLocation)
-            : null;
-        // That same pending combat has no outcome to report yet, so don't render a (necessarily
-        // "No potion") historical line for it — its expected potion chance is shown by the inserted
-        // expected-rewards block instead (RenderExpectedRewardsIntoHistory). The lone exception is
-        // the final act's boss, which rolls no potion and gets no block, so its node simply shows no
-        // potion info — correct, since there's nothing to report.
-        if (pending != null && ReferenceEquals(target, pending))
-        {
-            return null;
-        }
-
-        const float step = 0.1f;
-        const float eliteBonus = PotionRewardOdds.eliteBonus * 0.5f;
-        float pity = 0.4f; // PotionRewardOdds base
-        float? targetChance = null;
-        bool targetForced = false;
-        // Statue state walks with the replay: melts tick before a node's roll, while the node's
-        // own relic picks (which happen after its reward roll) fold in afterwards.
-        StatuePityModel statue = new();
-        foreach (IReadOnlyList<MapPointHistoryEntry> act in runState.MapPointHistory)
-        {
-            foreach (MapPointHistoryEntry entry in act)
-            {
-                statue.OnNodeCombats(entry);
-                RoomType? combat = RollingCombatRoomType(entry);
-                if (combat != null)
-                {
-                    if (entry == target)
-                    {
-                        targetChance = pity + (combat == RoomType.Elite ? eliteBonus : 0f);
-                        targetForced = statue.Held;
-                    }
-                    if (entry != pending && !(statue.Held && ForcedPotionSkipsPity))
-                    {
-                        pity += PotionRollHit(entry, playerId) ? -step : step;
-                    }
-                }
-                statue.OnNodeEnd(entry, playerId);
-            }
-        }
-        if (targetChance == null)
-        {
-            return null;
-        }
-        if (Mathf.Abs(pity - player.PlayerOdds.PotionReward.CurrentValue) > 0.001f)
-        {
-            return null; // our replay disagrees with the live pity — don't show a guess
-        }
-        return (targetChance.Value, PotionRollHit(target, playerId), GuaranteedEventPotionCount(target) > 0, targetForced);
-    }
-
-    // The Punch Off event's fight encounter, whose reward set carries one potion the event
-    // guarantees on top of the normal roll.
-    private static readonly ModelId PunchOffEncounterId = ModelDb.GetId(typeof(PunchOffEventEncounter));
-
-    // White Beast Statue forces its owner's combat potion rewards (the only
-    // ShouldForcePotionReward implementer as of v0.113.0). From v0.109.0 a forced reward
-    // returns before the pity bookkeeping (PotionRewardOdds.Roll), so forced combats must not
-    // step the replayed pity on that branch; on v0.107 the forced roll still steps it as usual.
-    private static readonly ModelId WhiteBeastStatueId = ModelDb.GetId(typeof(WhiteBeastStatue));
-    private static readonly bool ForcedPotionSkipsPity = GameVersionHelper.CompareTo(0, 109, 0) >= 0;
-
-    // Tracks whether the player's potion rolls are forced by White Beast Statue at each point of
-    // the history walk. Every acquisition and loss path the game has is in the recorded history:
-    // RelicCmd.Obtain logs every relic gain — chest, shop, reward or event — into its node's
-    // RelicChoices, RelicCmd.Remove logs into RelicsRemoved (the relic trader routes through
-    // both; Replace too), and the one remaining path, RelicCmd.Melt (Toybox reclaiming a wax
-    // relic it granted), follows a schedule this model reproduces: Toybox melts the first
-    // surviving wax relic — relic-list order, i.e. the order they were picked, recorded in
-    // RelicChoices right after the TOY_BOX entry on its pickup node — after every
-    // DynamicVars["Combats"] combat ends since pickup. AfterCombatEnd fires per combat room
-    // (reward-less fights included) and precedes the room's reward roll, so a melt takes effect
-    // for its own combat's roll.
-    private sealed class StatuePityModel
-    {
-        private static readonly ModelId ToyBoxId = ModelDb.GetId(typeof(ToyBox));
-        private static readonly int CombatsPerMelt =
-            ModelDb.GetByIdOrNull<RelicModel>(ToyBoxId)?.DynamicVars["Combats"].IntValue ?? 3;
-
-        private bool _permanentStatue;
-        private bool _toyBoxActive;
-        private int _combatsSinceToyBox;
-        // The Toybox's surviving wax relics in melt order; the statue forces rolls while it is
-        // either held permanently or still waiting in this queue.
-        private readonly List<ModelId> _waxQueue = new();
-
-        public bool Held => _permanentStatue || _waxQueue.Contains(WhiteBeastStatueId);
-
-        // Ticks the Toybox melt schedule for this node's combats; call before replaying the
-        // node's potion roll, since melts land before their own combat's roll.
-        public void OnNodeCombats(MapPointHistoryEntry entry)
-        {
-            if (!_toyBoxActive)
-            {
-                return;
-            }
-            foreach (MapPointRoomHistoryEntry room in entry.Rooms)
-            {
-                if (room.RoomType is not (RoomType.Monster or RoomType.Elite or RoomType.Boss))
-                {
-                    continue;
-                }
-                _combatsSinceToyBox++;
-                if (_combatsSinceToyBox % CombatsPerMelt == 0 && _waxQueue.Count > 0)
-                {
-                    _waxQueue.RemoveAt(0);
-                }
-            }
-        }
-
-        // Folds in the gains and losses recorded on this node; call after replaying its roll (a
-        // node's relic picks happen after its reward roll). A statue picked among the Toybox's
-        // offer is wax and joins the melt queue; picked anywhere else it is permanent. Removals
-        // shift the melt schedule for whatever wax relics survive.
-        public void OnNodeEnd(MapPointHistoryEntry entry, ulong playerId)
-        {
-            PlayerMapPointHistoryEntry? stats = entry.PlayerStats.FirstOrDefault(s => s.PlayerId == playerId);
-            if (stats == null)
-            {
-                return;
-            }
-            bool afterToyBox = false;
-            foreach (ModelChoiceHistoryEntry choice in stats.RelicChoices)
-            {
-                if (!choice.wasPicked)
-                {
-                    continue;
-                }
-                if (choice.choice == ToyBoxId)
-                {
-                    _toyBoxActive = true;
-                    _combatsSinceToyBox = 0;
-                    afterToyBox = true;
-                }
-                else if (afterToyBox)
-                {
-                    _waxQueue.Add(choice.choice);
-                }
-                else if (choice.choice == WhiteBeastStatueId)
-                {
-                    _permanentStatue = true;
-                }
-            }
-            foreach (ModelId removed in stats.RelicsRemoved)
-            {
-                if (removed == WhiteBeastStatueId)
-                {
-                    _permanentStatue = false;
-                }
-                _waxQueue.Remove(removed);
-            }
-        }
-    }
-
-    // The type of the (first) combat room at a node whose reward set rolls the potion pity, or null
-    // if the node has no such room. Monster, Elite and Boss rooms all roll
-    // (RewardsSet.RollForPotionAndAddTo) — except combats whose encounter opts out of rewards
-    // entirely (ShouldGiveRewards is false, e.g. Battleworn Dummy's practice fights): those build no
-    // reward set, so no roll happens and the pity doesn't move.
-    private static RoomType? RollingCombatRoomType(MapPointHistoryEntry entry)
-    {
-        foreach (MapPointRoomHistoryEntry room in entry.Rooms)
-        {
-            if (room.RoomType is not (RoomType.Monster or RoomType.Elite or RoomType.Boss))
-            {
-                continue;
-            }
-            // Combat rooms record their encounter's model id. An id that no longer resolves (an
-            // encounter removed by a game update) is assumed to roll, as before this check existed;
-            // the checksum in HistoricalPotionInfo catches that guess when it's wrong.
-            if (room.ModelId is { } id && ModelDb.GetByIdOrNull<EncounterModel>(id) is { ShouldGiveRewards: false })
-            {
-                continue;
-            }
-            return room.RoomType;
-        }
-        return null;
-    }
-
-    // How many potions an event guaranteed into this node's combat reward set regardless of the
-    // pity roll. Punch Off's "Fight" adds exactly one (the only event combat with a potion in its
-    // extra rewards as of v0.110.1); everything else adds none.
-    private static int GuaranteedEventPotionCount(MapPointHistoryEntry entry)
-    {
-        return entry.Rooms.Any(room => room.ModelId == PunchOffEncounterId) ? 1 : 0;
-    }
-
-    // Whether the combat's potion pity roll succeeded at this node: a potion choice was recorded
-    // (whether taken or skipped) beyond any the event guaranteed regardless of the roll.
-    private static bool PotionRollHit(MapPointHistoryEntry entry, ulong playerId)
-    {
-        PlayerMapPointHistoryEntry? stats = entry.PlayerStats.FirstOrDefault(s => s.PlayerId == playerId);
-        return (stats?.PotionChoices.Count ?? 0) > GuaranteedEventPotionCount(entry);
-    }
-
-    // Renders the historical potion outcome into a combat node's history tooltip. Normally: if the
-    // roll dropped a potion, tag its reward row with the chance ("... (40% chance)"); otherwise add
-    // a red "No potion (40% chance)" line in the rewards area. When the node's event also
-    // guaranteed a potion (Punch Off's fight), a hit leaves two potion rows that can't truly be
-    // told apart — the rows render in the order the player took them, not the order they were
-    // granted — so the first is arbitrarily labeled as the guaranteed one and the second carries
-    // the chance tag; a miss leaves only the guaranteed potion, which gets tagged as such next to
-    // the usual red missed-roll line. When the roll itself was forced (White Beast Statue), a
-    // chance percentage would be meaningless, so every potion row is tagged guaranteed instead.
-    public static void RenderHistoricalPotion(NMapPointHistoryHoverTip tip, float chance, bool rollHit, bool hasGuaranteedPotion, bool forced)
-    {
-        string chancePct = Pct(chance);
-        if (forced)
-        {
-            string guaranteed = " " + Loc("POTION_GUARANTEED_SUFFIX");
-            if (TagPotionRows(tip, hasGuaranteedPotion ? new[] { guaranteed, guaranteed } : new[] { guaranteed }) < 1)
-            {
-                // Defensive: no potion row was found — at least state the drop as a plain line.
-                AppendPotionLineToHistoryTip(tip, Loc("POTION"));
-            }
+            AppendSectionRow(tip, RewardSection, $"[img=top]{PotionIconPath}[/img][color=#{MissingRewardColorHex}]{Loc("NO_POTION", ("Chance", chancePct))}[/color]");
             return;
         }
-        if (hasGuaranteedPotion)
+        bool forced = roll.Outcome == PotionRollOutcome.Forced;
+        string suffix = " " + (forced ? Loc("POTION_GUARANTEED_SUFFIX") : Loc("POTION_CHANCE_SUFFIX", ("Chance", chancePct)));
+        if (PotionRollFile.RewardPotionRow(choices, roll.Potion) is { } row)
         {
-            if (rollHit)
+            if (TagPotionRow(tip, (row.Taken ? RewardSection : SkippedSection).Rows, row.Ordinal, suffix))
             {
-                if (TagPotionRows(tip, " " + Loc("POTION_GUARANTEED_SUFFIX"), " " + Loc("POTION_CHANCE_SUFFIX", ("Chance", chancePct))) < 2)
-                {
-                    // Defensive: both rows weren't found — at least state the chance as a plain line.
-                    AppendPotionLineToHistoryTip(tip, Loc("POTION_CHANCE", ("Chance", chancePct)));
-                }
-            }
-            else
-            {
-                TagPotionRows(tip, " " + Loc("POTION_GUARANTEED_SUFFIX"));
-                AppendRewardRow(tip, $"[img=top]{PotionIconPath}[/img][color=#{MissingRewardColorHex}]{Loc("NO_POTION", ("Chance", chancePct))}[/color]");
+                return;
             }
         }
-        else if (rollHit)
+        else if (PotionRowText(roll.Potion) is { } potionRow)
         {
-            if (TagPotionRows(tip, " " + Loc("POTION_CHANCE_SUFFIX", ("Chance", chancePct))) < 1)
-            {
-                // Defensive: the potion row wasn't found — show a plain line instead.
-                AppendPotionLineToHistoryTip(tip, Loc("POTION_CHANCE", ("Chance", chancePct)));
-            }
+            AppendSectionRow(tip, atCurrentNode ? RewardSection : SkippedSection, potionRow + suffix);
+            return;
         }
-        else
-        {
-            AppendRewardRow(tip, $"[img=top]{PotionIconPath}[/img][color=#{MissingRewardColorHex}]{Loc("NO_POTION", ("Chance", chancePct))}[/color]");
-        }
+        // The potion can't be named (the record has no id, or the game no longer has the potion), or
+        // its row can't be found: state the drop as a plain line.
+        AppendPotionLineToHistoryTip(tip, forced ? Loc("POTION") : Loc("POTION_CHANCE", ("Chance", chancePct)));
     }
 
-    // Appends the i-th suffix to the i-th potion line (the rows carrying the potion icon), walking
-    // the obtained then the skipped reward rows in display order. Extra potion lines beyond the
-    // given suffixes stay untagged. Returns how many suffixes were applied.
-    private static int TagPotionRows(NMapPointHistoryHoverTip tip, params string[] suffixes)
+    private static readonly (string Rows, string Stats) RewardSection = ("%RewardRows", "%RewardStats");
+    private static readonly (string Rows, string Stats) SkippedSection = ("%SkippedRows", "%SkippedStats");
+
+    // A potion's row as the history tooltip writes its potion choices (icon and title through the
+    // game's own HISTORY_ENTRY.obtained string), or null when the id doesn't name a known potion.
+    private static string? PotionRowText(string? potionId)
     {
-        int applied = 0;
-        foreach (string container in new[] { "%RewardRows", "%SkippedRows" })
+        if (potionId == null)
         {
-            Control? rows = tip.GetNodeOrNull<Control>(container);
-            if (rows == null)
+            return null;
+        }
+        PotionModel? potion;
+        try
+        {
+            potion = ModelDb.GetByIdOrNull<PotionModel>(ModelId.Deserialize(potionId));
+        }
+        catch (Exception)
+        {
+            return null; // not a "CATEGORY.ENTRY" id
+        }
+        if (potion == null)
+        {
+            return null;
+        }
+        LocString text = new("run_history", "HISTORY_ENTRY.obtained");
+        text.Add("Icon", $"[img=top]{PotionIconPath}[/img]");
+        text.Add("Title", potion.Title);
+        return text.GetFormattedText();
+    }
+
+    // Appends `suffix` to the `ordinal`-th potion line (the rows carrying the potion icon) of one
+    // reward section, walking its row labels in display order. Returns whether the line was found.
+    private static bool TagPotionRow(NMapPointHistoryHoverTip tip, string container, int ordinal, string suffix)
+    {
+        Control? rows = tip.GetNodeOrNull<Control>(container);
+        if (rows == null)
+        {
+            return false;
+        }
+        int seen = 0;
+        foreach (RichTextLabel label in rows.GetChildren().OfType<RichTextLabel>())
+        {
+            string[] lines = label.Text.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
             {
-                continue;
-            }
-            foreach (RichTextLabel label in rows.GetChildren().OfType<RichTextLabel>())
-            {
-                if (!label.Text.Contains(PotionIconMarker))
+                if (!lines[i].Contains(PotionIconMarker))
                 {
                     continue;
                 }
-                string[] lines = label.Text.Split('\n');
-                bool changed = false;
-                for (int i = 0; i < lines.Length && applied < suffixes.Length; i++)
+                if (seen++ == ordinal)
                 {
-                    if (lines[i].Contains(PotionIconMarker))
-                    {
-                        lines[i] += suffixes[applied++];
-                        changed = true;
-                    }
-                }
-                if (changed)
-                {
+                    lines[i] += suffix;
                     label.Text = string.Join("\n", lines);
-                }
-                if (applied >= suffixes.Length)
-                {
-                    return applied;
+                    return true;
                 }
             }
         }
-        return applied;
+        return false;
     }
 
-    // Adds a line into the obtained-rewards rows (revealing the section if needed); falls back to the
-    // combat-stats label.
-    private static void AppendRewardRow(NMapPointHistoryHoverTip tip, string text)
+    // Adds a row at the end of a reward section (Rewards or Skipped), revealing the section if the
+    // game left it hidden; falls back to the combat-stats label. The game fills a section's first
+    // column before its second, so the row goes after the last column holding any rows.
+    private static void AppendSectionRow(NMapPointHistoryHoverTip tip, (string Rows, string Stats) section, string text)
     {
-        RichTextLabel? row = tip.GetNodeOrNull<Control>("%RewardRows")?.GetChildren().OfType<RichTextLabel>().FirstOrDefault();
-        if (row == null)
+        List<RichTextLabel> columns = tip.GetNodeOrNull<Control>(section.Rows)?.GetChildren().OfType<RichTextLabel>().ToList() ?? new();
+        RichTextLabel? column = columns.LastOrDefault(c => !string.IsNullOrEmpty(c.Text)) ?? columns.FirstOrDefault();
+        if (column == null)
         {
             AppendPotionLineToHistoryTip(tip, text);
             return;
         }
-        if (tip.GetNodeOrNull<Control>("%RewardStats") is { } container)
+        if (tip.GetNodeOrNull<Control>(section.Stats) is { } container)
         {
             container.Visible = true;
         }
-        row.Text = string.IsNullOrEmpty(row.Text) ? $"\t{text}" : $"{row.Text}\n\t{text}";
+        column.Text = string.IsNullOrEmpty(column.Text) ? $"\t{text}" : $"{column.Text}\n\t{text}";
     }
 
     // Appends a plain line to the history tooltip's combat-stats label (falling back to the player-
@@ -2002,7 +1779,8 @@ public static class MapNodeInfoTooltipPatch
         return between;
     }
 
-    private static bool IsCurrentRoomPotionPending(IRunState runState)
+    // Whether the current room is a combat whose potion roll is still to come.
+    internal static bool IsCurrentRoomPotionPending(IRunState runState)
     {
         if (runState.CurrentRoom is not CombatRoom combat)
         {
@@ -2013,16 +1791,12 @@ public static class MapNodeInfoTooltipPatch
             return false;
         }
         // A combat that builds no reward set (ShouldGiveRewards is false) never rolls, so nothing
-        // is pending; RollingCombatRoomType skips its node in the replay for the same reason.
+        // is pending.
         if (combat.Encounter is { ShouldGiveRewards: false })
         {
             return false;
         }
-        // Boss combats roll the pity too (RollingCombatRoomType counts them), and the roll hasn't
-        // happened yet mid-fight, so the in-progress boss node must be treated as pending —
-        // otherwise the historical-pity replay advances past a boss the live pity hasn't moved
-        // through, the checksum mismatches, and every node's potion line silently blanks out during
-        // a boss fight.
+        // Boss combats roll the pity too, and the roll hasn't happened yet mid-fight.
         return combat.RoomType is RoomType.Monster or RoomType.Elite or RoomType.Boss;
     }
 

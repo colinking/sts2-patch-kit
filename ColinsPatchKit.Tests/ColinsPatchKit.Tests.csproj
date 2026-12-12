@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Standalone localization test project. Deliberately does NOT reference ColinsPatchKit.csproj
+    Standalone test project. Deliberately does NOT reference ColinsPatchKit.csproj
     (which needs a local Slay the Spire 2 install to bind sts2.dll) — these are pure static checks
-    over the loc JSON and source text, so they run anywhere, including CI without the game.
+    over the loc JSON and source text, plus the game-free source files linked below, so they run
+    anywhere, including CI without the game.
 
     Run with:  dotnet test ColinsPatchKit.Tests
     It is intentionally kept out of ColinsPatchKit.sln so a bare `dotnet test` / `dotnet publish`
@@ -18,6 +19,14 @@
     <!-- This project ships nothing; it only reads repo files at test time. -->
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
+
+  <!--
+    Game-free mod sources compiled straight in, so their logic is tested without sts2.dll. Only
+    link files that reference nothing from the game.
+  -->
+  <ItemGroup>
+    <Compile Include="../ColinsPatchKitCode/Patches/PotionRollRecords.cs" Link="Linked/PotionRollRecords.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />

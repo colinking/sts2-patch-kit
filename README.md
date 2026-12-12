@@ -69,6 +69,8 @@ never the actual pre-rolled outcome of that specific floor:
 
 If enabled, combat map tooltips show the chance of receiving a potion (on previous, current, and upcoming tooltips).
 
+A previous fight's chance is the one recorded when its reward rolled, saved locally per run (it isn't synced by Steam Cloud). Fights from before you installed this version, played on another computer, or played while potion chances were turned off show no chance.
+
 ![Potion chances](/docs/images/potion-chance.png)
 
 ### Combat
